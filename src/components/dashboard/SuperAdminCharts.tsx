@@ -76,7 +76,18 @@ export default function SuperAdminCharts({
       ? `${linePath} L ${points[points.length - 1].x} ${padTop + plotH} L ${points[0].x} ${padTop + plotH} Z`
       : "";
 
-  const gridSteps = [0, 0.25, 0.5, 0.75, 1];
+  // Unique integer Y-axis grid ticks
+  const yTickValues =
+    maxDayTotal <= 4
+      ? Array.from({ length: maxDayTotal + 1 }, (_, i) => i)
+      : [
+          0,
+          Math.round(maxDayTotal * 0.25),
+          Math.round(maxDayTotal * 0.5),
+          Math.round(maxDayTotal * 0.75),
+          maxDayTotal,
+        ];
+  const uniqueYTicks = Array.from(new Set(yTickValues));
 
   // Donut segments with gradients
   const segments = [
@@ -182,7 +193,23 @@ export default function SuperAdminCharts({
 
         {chartMode === "area" ? (
           <div className="relative z-10">
-            <div className="relative w-full h-56">
+            <div className="relative w-full h-56 pl-6">
+              {/* Y-Axis Labels (HTML so text never stretches on mobile) */}
+              <div className="absolute left-0 top-0 bottom-0 w-6 pointer-events-none">
+                {uniqueYTicks.map((val) => {
+                  const topPct = ((padTop + plotH - (val / maxDayTotal) * plotH) / svgH) * 100;
+                  return (
+                    <span
+                      key={val}
+                      style={{ top: `${topPct}%` }}
+                      className="absolute right-1.5 -translate-y-1/2 text-[10px] font-semibold text-slate-400 dark:text-slate-500"
+                    >
+                      {val}
+                    </span>
+                  );
+                })}
+              </div>
+
               <svg
                 viewBox={`0 0 ${svgW} ${svgH}`}
                 className="w-full h-full overflow-visible"
@@ -209,29 +236,19 @@ export default function SuperAdminCharts({
                 </defs>
 
                 {/* Horizontal Gridlines */}
-                {gridSteps.map((step) => {
-                  const y = padTop + plotH - step * plotH;
-                  const labelVal = Math.round(step * maxDayTotal);
+                {uniqueYTicks.map((val) => {
+                  const y = padTop + plotH - (val / maxDayTotal) * plotH;
                   return (
-                    <g key={step}>
-                      <line
-                        x1={padX}
-                        y1={y}
-                        x2={svgW - padX}
-                        y2={y}
-                        stroke="currentColor"
-                        strokeDasharray="4 4"
-                        className="text-slate-200 dark:text-slate-800"
-                      />
-                      <text
-                        x={padX - 6}
-                        y={y + 3}
-                        textAnchor="end"
-                        className="fill-slate-400 dark:fill-slate-500 text-[10px] font-semibold"
-                      >
-                        {labelVal}
-                      </text>
-                    </g>
+                    <line
+                      key={val}
+                      x1={padX}
+                      y1={y}
+                      x2={svgW - padX}
+                      y2={y}
+                      stroke="currentColor"
+                      strokeDasharray="4 4"
+                      className="text-slate-200 dark:text-slate-800"
+                    />
                   );
                 })}
 
@@ -243,88 +260,93 @@ export default function SuperAdminCharts({
                   stroke="url(#lineStroke)"
                   strokeWidth="3"
                   strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
                   filter="url(#glowLine)"
                 />
 
-                {/* Interactive Hover Columns & Dots */}
-                {points.map((pt, i) => {
-                  const isHovered = hoveredIdx === i;
-                  return (
-                    <g
-                      key={pt.d.date}
-                      onMouseEnter={() => setHoveredIdx(i)}
-                      onMouseLeave={() => setHoveredIdx(null)}
-                      className="cursor-pointer"
-                    >
-                      {isHovered && (
-                        <line
-                          x1={pt.x}
-                          y1={padTop}
-                          x2={pt.x}
-                          y2={padTop + plotH}
-                          stroke="#34d399"
-                          strokeWidth="1.5"
-                          strokeDasharray="3 3"
-                          opacity="0.7"
-                        />
-                      )}
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isHovered ? 12 : 8}
-                        fill="#10b981"
-                        opacity={isHovered ? 0.25 : 0}
-                        className="transition-all duration-150"
-                      />
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isHovered ? 5.5 : 4}
-                        fill="#10b981"
-                        stroke="#ffffff"
-                        strokeWidth="2"
-                        className="transition-all duration-150"
-                      />
-                      {/* Invisible wide hit area */}
-                      <rect
-                        x={pt.x - 24}
-                        y={0}
-                        width={48}
-                        height={svgH}
-                        fill="transparent"
-                      />
-                    </g>
-                  );
-                })}
+                {/* Vertical hover guideline */}
+                {hoveredIdx !== null && points[hoveredIdx] && (
+                  <line
+                    x1={points[hoveredIdx].x}
+                    y1={padTop}
+                    x2={points[hoveredIdx].x}
+                    y2={padTop + plotH}
+                    stroke="#34d399"
+                    strokeWidth="1.5"
+                    strokeDasharray="3 3"
+                    vectorEffect="non-scaling-stroke"
+                    opacity="0.7"
+                  />
+                )}
               </svg>
 
-              {/* Floating Tooltip */}
-              {hoveredIdx !== null && points[hoveredIdx] && (
-                <div
-                  style={{
-                    left: `${(points[hoveredIdx].x / svgW) * 100}%`,
-                    top: `${Math.max(8, (points[hoveredIdx].y / svgH) * 100 - 14)}%`,
-                  }}
-                  className="absolute -translate-x-1/2 -translate-y-full z-20 px-3 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-semibold shadow-xl border border-white/10 pointer-events-none whitespace-nowrap backdrop-blur-md"
-                >
-                  <div className="text-slate-300 font-bold mb-0.5">
-                    {points[hoveredIdx].d.label} ({points[hoveredIdx].d.date})
+              {/* HTML Circular Data Points & Touch/Hover Targets */}
+              {points.map((pt, i) => {
+                const isHovered = hoveredIdx === i;
+                const leftPct = (pt.x / svgW) * 100;
+                const topPct = (pt.y / svgH) * 100;
+                return (
+                  <button
+                    key={pt.d.date}
+                    type="button"
+                    onMouseEnter={() => setHoveredIdx(i)}
+                    onMouseLeave={() => setHoveredIdx(null)}
+                    onClick={() => setHoveredIdx(isHovered ? null : i)}
+                    style={{ left: `calc(1.5rem + (100% - 1.5rem) * ${leftPct / 100})` }}
+                    className="absolute top-0 bottom-0 w-10 -translate-x-1/2 cursor-pointer focus:outline-none"
+                    aria-label={`${pt.d.label} attendance`}
+                  >
+                    <span
+                      style={{ top: `${topPct}%` }}
+                      className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-emerald-500 transition-all duration-150 ${
+                        isHovered
+                          ? "h-3.5 w-3.5 ring-4 ring-emerald-500/30"
+                          : "h-2.5 w-2.5"
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+
+              {/* Edge-Aware Floating Tooltip */}
+              {hoveredIdx !== null && points[hoveredIdx] && (() => {
+                const isLeftEdge = hoveredIdx <= 1;
+                const isRightEdge = hoveredIdx >= points.length - 2;
+                const leftPct = (points[hoveredIdx].x / svgW) * 100;
+                const topPct = Math.max(22, (points[hoveredIdx].y / svgH) * 100 - 10);
+                return (
+                  <div
+                    style={{
+                      top: `${topPct}%`,
+                      ...(isRightEdge
+                        ? { right: "0px" }
+                        : isLeftEdge
+                        ? { left: "1.5rem" }
+                        : { left: `calc(1.5rem + (100% - 1.5rem) * ${leftPct / 100})`, transform: "translate(-50%, -100%)" }),
+                    }}
+                    className={`absolute ${
+                      isLeftEdge || isRightEdge ? "-translate-y-full" : ""
+                    } z-20 px-3 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-[11px] font-semibold shadow-xl border border-white/10 pointer-events-none whitespace-nowrap backdrop-blur-md`}
+                  >
+                    <div className="text-slate-300 font-bold mb-0.5">
+                      {points[hoveredIdx].d.label} ({points[hoveredIdx].d.date})
+                    </div>
+                    <div className="text-emerald-400">
+                      Present: {points[hoveredIdx].d.present}
+                    </div>
+                    <div className="text-amber-400">
+                      Half Day: {points[hoveredIdx].d.halfDay}
+                    </div>
+                    <div className="text-rose-400">
+                      Absent: {points[hoveredIdx].d.absent}
+                    </div>
                   </div>
-                  <div className="text-emerald-400">
-                    Present: {points[hoveredIdx].d.present}
-                  </div>
-                  <div className="text-amber-400">
-                    Half Day: {points[hoveredIdx].d.halfDay}
-                  </div>
-                  <div className="text-rose-400">
-                    Absent: {points[hoveredIdx].d.absent}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* X-Axis Labels */}
-            <div className="flex items-center justify-between px-2 pt-2">
+            <div className="flex items-center justify-between pl-6 pr-2 pt-2">
               {trend.map((day, idx) => (
                 <div
                   key={day.date}
@@ -348,16 +370,27 @@ export default function SuperAdminCharts({
                 const presentH = Math.round((day.present / maxDayTotal) * 100);
                 const halfH = Math.round((day.halfDay / maxDayTotal) * 100);
                 const absentH = Math.round((day.absent / maxDayTotal) * 100);
+                const isLeftEdge = idx <= 1;
+                const isRightEdge = idx >= trend.length - 2;
 
                 return (
                   <div
                     key={day.date}
                     onMouseEnter={() => setHoveredIdx(idx)}
                     onMouseLeave={() => setHoveredIdx(null)}
+                    onClick={() => setHoveredIdx(hoveredIdx === idx ? null : idx)}
                     className="flex-1 flex flex-col items-center h-full justify-end group relative cursor-pointer"
                   >
                     {hoveredIdx === idx && (
-                      <div className="absolute -top-2 -translate-y-full z-20 px-3 py-2 rounded-xl bg-slate-900/95 text-white text-[11px] font-semibold shadow-xl whitespace-nowrap pointer-events-none border border-white/10">
+                      <div
+                        className={`absolute -top-2 -translate-y-full z-20 px-3 py-2 rounded-xl bg-slate-900/95 text-white text-[11px] font-semibold shadow-xl whitespace-nowrap pointer-events-none border border-white/10 ${
+                          isRightEdge
+                            ? "right-0"
+                            : isLeftEdge
+                            ? "left-0"
+                            : "left-1/2 -translate-x-1/2"
+                        }`}
+                      >
                         <div className="text-slate-300 font-bold mb-0.5">{day.date}</div>
                         <div className="text-emerald-400">Present: {day.present}</div>
                         <div className="text-amber-400">Half Day: {day.halfDay}</div>
