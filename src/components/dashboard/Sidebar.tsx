@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
+import { X, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Download } from "lucide-react";
+import { toast } from "sonner";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -19,6 +20,61 @@ export default function Sidebar({ isOpen, isCollapsed, setIsSidebarOpen, setIsCo
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     "HR Operations": pathname.startsWith("/dashboard/hr"),
   });
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as any).standalone === true;
+    if (isStandalone) {
+      setIsInstalled(true);
+      return;
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+
+    const handleAppInstalled = () => {
+      setDeferredPrompt(null);
+      setIsInstalled(true);
+      toast.success("MR App installed successfully!");
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === "accepted") {
+        setDeferredPrompt(null);
+      }
+      return;
+    }
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    if (isIOS) {
+      toast.info('iOS par install karne ke liye Safari Share icon tap karein aur "Add to Home Screen" select karein.');
+    } else {
+      toast.info('Browser address bar ya menu (⋮) mein "Install MR App" par click karein.');
+    }
+  };
 
   const toggleGroup = (name: string) => {
     setExpandedGroups((prev) => ({ ...prev, [name]: !prev[name] }));
@@ -176,6 +232,25 @@ export default function Sidebar({ isOpen, isCollapsed, setIsSidebarOpen, setIsCo
           );
         })}
       </div>
+
+      {/* Download / Install Web App Tab */}
+      {!isInstalled && (
+        <div className="px-3 pb-3 relative z-10">
+          <button
+            type="button"
+            onClick={handleInstallApp}
+            title={isCollapsed ? "Download App" : ""}
+            className={`w-full flex items-center px-3 py-3 rounded-xl transition-all duration-200 border border-blue-500/25 bg-blue-500/10 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300 font-semibold cursor-pointer ${
+              isCollapsed ? "justify-center" : ""
+            }`}
+          >
+            <Download className="h-5 w-5 flex-shrink-0 text-blue-600 dark:text-blue-400" />
+            {!isCollapsed && (
+              <span className="ml-3 text-sm whitespace-nowrap">Download App</span>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Collapse Button */}
       <div className="p-4 border-t border-slate-200 dark:border-white/5 hidden lg:flex justify-center relative z-10">
