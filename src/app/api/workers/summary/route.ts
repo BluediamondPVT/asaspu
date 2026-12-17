@@ -3,26 +3,14 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Worker from "@/models/Worker";
 import DailyWagerLog from "@/models/DailyWagerLog";
 import User from "@/models/User"; // Ensure User is loaded for populate
-import * as jose from "jose";
+import { verifyRoleAccess } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
-async function authenticate(request: Request) {
-  const token = request.headers.get("cookie")?.split("auth_token=")[1]?.split(";")[0];
-  if (!token) return null;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret");
-    const { payload } = await jose.jwtVerify(token, secret);
-    return payload;
-  } catch (err) {
-    return null;
-  }
-}
-
 export async function GET(request: Request) {
   try {
-    const user = await authenticate(request);
-    if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const dateParam = searchParams.get("date");

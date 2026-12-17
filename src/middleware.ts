@@ -43,12 +43,18 @@ async function verifyAndDecodeToken(token: string) {
 /**
  * Helper to determine the authorized dashboard path based on the user's role.
  */
+function extractBaseRole(role: string): string {
+  if (!role) return "";
+  if (role === "Super_Admin" || role === "Super Admin") return "Super Admin";
+  return role.split("_")[0];
+}
+
 function getAuthorizedPathForRole(role: string): string {
-  const roleName = role || "";
-  if (roleName.includes("Super") || roleName.includes("Admin")) {
+  const baseRole = extractBaseRole(role);
+  if (baseRole.includes("Super") || baseRole.includes("Admin")) {
     return "/dashboard/super-admin";
   }
-  if (roleName.includes("HR")) {
+  if (baseRole === "HR") {
     return "/dashboard/hr";
   }
   return "/dashboard/employee";
@@ -72,6 +78,7 @@ export async function middleware(request: NextRequest) {
     }
 
     const role = (payload.role as string) || "";
+    const baseRole = extractBaseRole(role);
     const authorizedPath = getAuthorizedPathForRole(role);
 
     if (!authorizedPath) {
@@ -80,7 +87,7 @@ export async function middleware(request: NextRequest) {
       return response;
     }
 
-    const isSuperAdmin = role === "Super Admin" || role.includes("Super") || role.includes("Admin");
+    const isSuperAdmin = baseRole.includes("Super") || baseRole.includes("Admin");
     const isHRPath = path.startsWith("/dashboard/hr");
 
     if (isSuperAdmin && (path === "/dashboard" || isHRPath)) {
@@ -95,7 +102,7 @@ export async function middleware(request: NextRequest) {
 
     const isVendorPath =
       path === "/dashboard/vendor" || path.startsWith("/dashboard/vendor/");
-    if (isVendorPath && !role.includes("HR")) {
+    if (isVendorPath && baseRole !== "HR") {
       return NextResponse.next(); // Super Admin and Employee can access Vendor Entry; HR is blocked
     }
 

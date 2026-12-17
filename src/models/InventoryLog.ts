@@ -58,7 +58,7 @@ const InventoryLogSchema = new Schema<IInventoryLog>(
     remarks: { type: String, default: "", trim: true },
     createdBy: { type: String, required: true },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 InventoryLogSchema.index({ siteId: 1, createdAt: -1 });

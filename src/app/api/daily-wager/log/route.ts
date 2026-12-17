@@ -2,22 +2,10 @@ import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import DailyWagerLog from "@/models/DailyWagerLog";
 import Worker from "@/models/Worker";
-import * as jose from "jose";
+import { verifyRoleAccess } from "@/lib/payrollAuth";
 import mongoose from "mongoose";
 
 export const dynamic = "force-dynamic";
-
-async function authenticate(request: Request) {
-  const token = request.headers.get("cookie")?.split("auth_token=")[1]?.split(";")[0];
-  if (!token) return null;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret");
-    const { payload } = await jose.jwtVerify(token, secret);
-    return payload;
-  } catch (err) {
-    return null;
-  }
-}
 
 function calculateTotalHoursAndPayment(logs: any[], perHourRate: number) {
   let totalHours = 0;
@@ -57,8 +45,9 @@ function calculateTotalHoursAndPayment(logs: any[], perHourRate: number) {
 
 export async function POST(request: Request) {
   try {
-    const user = await authenticate(request);
-    if (!user || !user.userId) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
+    const user = { userId: auth.userId };
 
     const body = await request.json();
     const { workerId, action, siteName, remark, time, date } = body;
@@ -158,8 +147,8 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const user = await authenticate(request);
-    if (!user || !user.userId) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const workerId = searchParams.get("workerId");

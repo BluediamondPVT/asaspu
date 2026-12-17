@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Attendance from "@/models/Attendance";
 import User from "@/models/User";
 import Leave from "@/models/Leave";
-import * as jose from "jose";
+import { verifyRoleAccess } from "@/lib/payrollAuth";
 
 function parseTimeToISTDate(dateStr: string, timeStr: string): Date {
   if (timeStr.includes("T")) {
@@ -15,11 +15,8 @@ function parseTimeToISTDate(dateStr: string, timeStr: string): Date {
 
 export async function GET(request: Request) {
   try {
-    const token = request.headers.get("cookie")?.split("auth_token=")[1]?.split(";")[0];
-    if (!token) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret");
-    await jose.jwtVerify(token, secret);
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     await connectToDatabase();
     const { searchParams } = new URL(request.url);
@@ -113,11 +110,8 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const token = request.headers.get("cookie")?.split("auth_token=")[1]?.split(";")[0];
-    if (!token) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret");
-    await jose.jwtVerify(token, secret);
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     await connectToDatabase();
     const body = await request.json();

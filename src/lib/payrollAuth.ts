@@ -3,12 +3,18 @@ import { NextResponse } from "next/server";
 import * as jose from "jose";
 
 type AuthResult =
-  | { authorized: true; email: string; role: string }
+  | { authorized: true; userId: string; email: string; role: string }
   | { authorized: false; response: NextResponse };
+
+function extractBaseRole(role: string): string {
+  if (!role) return "";
+  if (role === "Super_Admin" || role === "Super Admin") return "Super Admin";
+  return role.split("_")[0];
+}
 
 /**
  * Verifies that the incoming request has a valid JWT session cookie
- * matching at least one of the allowed role keywords.
+ * matching at least one of the allowed base roles.
  */
 export async function verifyRoleAccess(
   allowedKeywords: string[] = ["Super", "Admin", "HR"]
@@ -26,9 +32,9 @@ export async function verifyRoleAccess(
   try {
     const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret");
     const { payload } = await jose.jwtVerify(token, secret);
-    const role = String(payload.role || "");
+    const baseRole = extractBaseRole(String(payload.role || ""));
 
-    const isAllowed = allowedKeywords.some((kw) => role.includes(kw));
+    const isAllowed = allowedKeywords.some((kw) => baseRole.includes(kw));
 
     if (!isAllowed) {
       return {
@@ -42,8 +48,9 @@ export async function verifyRoleAccess(
 
     return {
       authorized: true,
+      userId: String(payload.userId || ""),
       email: payload.email ? String(payload.email) : "Admin",
-      role,
+      role: baseRole,
     };
   } catch {
     return {

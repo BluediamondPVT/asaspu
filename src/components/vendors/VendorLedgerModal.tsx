@@ -1,35 +1,79 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { FileText, X, Receipt, Wallet } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { FileText, X, Receipt, Wallet, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { VendorItem } from "./VendorModal";
+import ConfirmDeleteModal from "@/components/ui/ConfirmDeleteModal";
 
 interface VendorLedgerModalProps {
   isOpen: boolean;
   vendor: VendorItem | null;
   onClose: () => void;
+  onUpdated?: () => void;
 }
 
 export default function VendorLedgerModal({
   isOpen,
   vendor,
   onClose,
+  onUpdated,
 }: VendorLedgerModalProps) {
   const [transactions, setTransactions] = useState<any[]>([]);
+  const [liveVendor, setLiveVendor] = useState<VendorItem | null>(vendor);
   const [loading, setLoading] = useState(true);
+  const [deleteTx, setDeleteTx] = useState<any | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const fetchLedger = useCallback(async () => {
+    if (!vendor) return;
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/vendors/${vendor._id}/ledger`);
+      const data = await res.json();
+      if (res.ok) {
+        setTransactions(data.transactions || []);
+        if (data.vendor) setLiveVendor(data.vendor);
+      }
+    } catch {
+    } finally {
+      setLoading(false);
+    }
+  }, [vendor]);
 
   useEffect(() => {
     if (isOpen && vendor) {
-      setLoading(true);
-      fetch(`/api/vendors/${vendor._id}/ledger`)
-        .then((res) => res.json())
-        .then((data) => setTransactions(data.transactions || []))
-        .catch(() => {})
-        .finally(() => setLoading(false));
+      setLiveVendor(vendor);
+      fetchLedger();
     }
-  }, [isOpen, vendor]);
+  }, [isOpen, vendor, fetchLedger]);
 
   if (!isOpen || !vendor) return null;
+
+  const displayVendor = liveVendor || vendor;
+
+  const handleConfirmDeleteTx = async () => {
+    if (!deleteTx) return;
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`/api/vendors/transactions/${deleteTx._id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success(data.message || "Transaction deleted");
+        setDeleteTx(null);
+        await fetchLedger();
+        onUpdated?.();
+      } else {
+        toast.error(data.error || "Failed to delete transaction");
+      }
+    } catch {
+      toast.error("Network error while deleting transaction");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm animate-in fade-in duration-200">
@@ -58,7 +102,7 @@ export default function VendorLedgerModal({
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
             <p className="text-[10px] font-bold uppercase text-slate-500">Total Billed</p>
             <p className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
-              ₹{Math.round(vendor.totalBilled || 0).toLocaleString("en-IN")}
+              ₹{Math.round(displayVendor.totalBilled || 0).toLocaleString("en-IN")}
             </p>
           </div>
           <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20">
@@ -66,7 +110,7 @@ export default function VendorLedgerModal({
               Total Paid
             </p>
             <p className="text-base font-extrabold text-emerald-700 dark:text-emerald-300 mt-0.5">
-              ₹{Math.round(vendor.totalPaid || 0).toLocaleString("en-IN")}
+              ₹{Math.round(displayVendor.totalPaid || 0).toLocaleString("en-IN")}
             </p>
           </div>
           <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20">
@@ -74,7 +118,7 @@ export default function VendorLedgerModal({
               Pending Due
             </p>
             <p className="text-base font-extrabold text-rose-700 dark:text-rose-300 mt-0.5">
-              ₹{Math.round(vendor.pendingBalance || 0).toLocaleString("en-IN")}
+              ₹{Math.round(displayVendor.pendingBalance || 0).toLocaleString("en-IN")}
             </p>
           </div>
         </div>
@@ -134,21 +178,47 @@ export default function VendorLedgerModal({
                       )}
                     </div>
                   </div>
-                  <span
-                    className={`text-sm font-extrabold shrink-0 ${
-                      isBill
-                        ? "text-slate-900 dark:text-white"
-                        : "text-emerald-600 dark:text-emerald-400"
-                    }`}
-                  >
-                    {isBill ? "+" : "-"}₹{Math.round(tx.totalAmount || 0).toLocaleString("en-IN")}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-sm font-extrabold ${
+                        isBill
+                          ? "text-slate-900 dark:text-white"
+                          : "text-emerald-600 dark:text-emerald-400"
+                      }`}
+                    >
+                      {isBill ? "+" : "-"}₹{Math.round(tx.totalAmount || 0).toLocaleString("en-IN")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTx(tx)}
+                      title={isBill ? "Delete Bill & Reverse Stock" : "Delete Payment"}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               );
             })
           )}
         </div>
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={!!deleteTx}
+        title={deleteTx?.type === "BILL" ? "Delete & Reverse Bill?" : "Delete & Reverse Payment?"}
+        message={
+          deleteTx
+            ? deleteTx.type === "BILL"
+              ? `This will reverse ₹${Math.round(deleteTx.totalAmount || 0).toLocaleString("en-IN")} from the vendor's billed balance and deduct the bill's items from site inventory.`
+              : `This will reverse the ₹${Math.round(deleteTx.totalAmount || 0).toLocaleString("en-IN")} payment and add it back to the vendor's pending due.`
+            : ""
+        }
+        confirmLabel="Yes, Reverse & Delete"
+        isDeleting={isDeleting}
+        onConfirm={handleConfirmDeleteTx}
+        onClose={() => setDeleteTx(null)}
+      />
     </div>
   );
 }

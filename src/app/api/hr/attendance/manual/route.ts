@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Attendance from "@/models/Attendance";
-import * as jose from "jose";
+import { verifyRoleAccess } from "@/lib/payrollAuth";
 
 function parseTimeToISTDate(dateStr: string, timeStr: string): Date {
   if (timeStr.includes("T")) {
@@ -13,13 +13,8 @@ function parseTimeToISTDate(dateStr: string, timeStr: string): Date {
 
 export async function POST(request: Request) {
   try {
-    const token = request.headers.get("cookie")?.split("auth_token=")[1]?.split(";")[0];
-    if (!token) {
-      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-    }
-
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret");
-    await jose.jwtVerify(token, secret);
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     await connectToDatabase();
     

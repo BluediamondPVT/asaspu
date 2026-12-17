@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Package,
   Building2,
@@ -14,6 +15,7 @@ import {
   History,
   Download,
   Trash2,
+  Truck,
 } from "lucide-react";
 import { toast } from "sonner";
 import SiteManagerModal, { SiteItem } from "@/components/sites/SiteManagerModal";
@@ -63,6 +65,7 @@ export default function SiteInventoryPage() {
   const [transferItem, setTransferItem] = useState<InventoryItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isHRUser, setIsHRUser] = useState(false);
 
   // Tabs & Movement Logs state
   const [activeTab, setActiveTab] = useState<"stock" | "logs">("stock");
@@ -110,6 +113,14 @@ export default function SiteInventoryPage() {
 
   useEffect(() => {
     fetchSites();
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.role && String(data.role).includes("HR")) {
+          setIsHRUser(true);
+        }
+      })
+      .catch(() => {});
   }, [fetchSites]);
 
   useEffect(() => {
@@ -429,6 +440,18 @@ export default function SiteInventoryPage() {
                       </td>
                       <td className="py-3.5 px-5 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {isLow && !isHRUser && item.siteId?._id && (
+                            <Link
+                              href={`/dashboard/vendor?siteId=${item.siteId._id}&material=${encodeURIComponent(
+                                item.materialName
+                              )}&unit=${encodeURIComponent(item.unit)}`}
+                              title="Order via Vendor Bill"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 transition-colors"
+                            >
+                              <Truck className="h-3.5 w-3.5" />
+                              Order
+                            </Link>
+                          )}
                           <button
                             type="button"
                             onClick={() => {

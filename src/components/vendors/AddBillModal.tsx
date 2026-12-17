@@ -8,6 +8,17 @@ import { SiteItem } from "@/components/sites/SiteManagerModal";
 
 const UNITS = ["Bags", "Kg", "Ton", "Nos", "CFT", "Sq.ft", "Litre", "Meters", "Trips"];
 
+const DEFAULT_MATERIALS: Record<string, string> = {
+  Cement: "Bags",
+  "TMT Steel": "Kg",
+  "River Sand": "CFT",
+  "Crushed Aggregate": "CFT",
+  "Red Bricks": "Nos",
+  "AAC Blocks": "Nos",
+  "Binding Wire": "Kg",
+  "PVC Pipe": "Meters",
+};
+
 interface BillLineItem {
   materialName: string;
   unit: string;
@@ -19,6 +30,11 @@ interface AddBillModalProps {
   isOpen: boolean;
   vendors: VendorItem[];
   preselectedVendorId?: string;
+  prefillBill?: {
+    vendorId?: string;
+    siteId?: string;
+    items?: BillLineItem[];
+  } | null;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -27,6 +43,7 @@ export default function AddBillModal({
   isOpen,
   vendors,
   preselectedVendorId,
+  prefillBill,
   onClose,
   onSaved,
 }: AddBillModalProps) {
@@ -41,22 +58,46 @@ export default function AddBillModal({
     { materialName: "", unit: "Bags", qty: "", rate: "" },
   ]);
   const [sites, setSites] = useState<SiteItem[]>([]);
+  const [materialUnitMap, setMaterialUnitMap] = useState<Record<string, string>>(DEFAULT_MATERIALS);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
-      setVendorId(preselectedVendorId || (vendors[0]?._id ?? ""));
+      setVendorId(prefillBill?.vendorId || preselectedVendorId || (vendors[0]?._id ?? ""));
       setBillNo("");
       setDate(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
       setRemarks("");
-      setItems([{ materialName: "", unit: "Bags", qty: "", rate: "" }]);
+      setItems(
+        prefillBill?.items && prefillBill.items.length > 0
+          ? prefillBill.items
+          : [{ materialName: "", unit: "Bags", qty: "", rate: "" }]
+      );
 
       fetch("/api/sites?activeOnly=true")
         .then((res) => res.json())
         .then((data) => {
           const list: SiteItem[] = data.sites || [];
           setSites(list);
-          if (list.length > 0) setSiteId(list[0]._id);
+          if (prefillBill?.siteId) {
+            setSiteId(prefillBill.siteId);
+          } else if (list.length > 0) {
+            setSiteId(list[0]._id);
+          }
+        })
+        .catch(() => {});
+
+      fetch("/api/inventory")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data?.items) {
+            const merged = { ...DEFAULT_MATERIALS };
+            for (const it of data.items) {
+              if (it.materialName && it.unit) {
+                merged[it.materialName] = it.unit;
+              }
+            }
+            setMaterialUnitMap(merged);
+          }
         })
         .catch(() => {});
     }
@@ -66,7 +107,18 @@ export default function AddBillModal({
 
   const updateItem = (idx: number, field: keyof BillLineItem, value: string) => {
     setItems((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
+      prev.map((item, i) => {
+        if (i !== idx) return item;
+        if (field === "materialName") {
+          const matchedUnit = materialUnitMap[value.trim()];
+          return {
+            ...item,
+            materialName: value,
+            ...(matchedUnit ? { unit: matchedUnit } : {}),
+          };
+        }
+        return { ...item, [field]: value };
+      })
     );
   };
 
@@ -255,6 +307,7 @@ export default function AddBillModal({
                     <input
                       type="text"
                       required
+                      list="bill-material-suggestions"
                       value={item.materialName}
                       onChange={(e) => updateItem(idx, "materialName", e.target.value)}
                       placeholder="Material (e.g. Cement)"
@@ -306,6 +359,11 @@ export default function AddBillModal({
                 );
               })}
             </div>
+            <datalist id="bill-material-suggestions">
+              {Object.keys(materialUnitMap).map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
           </div>
 
           <div>

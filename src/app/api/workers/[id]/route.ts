@@ -3,29 +3,17 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Worker from "@/models/Worker";
 import DailyWagerLog from "@/models/DailyWagerLog";
 import User from "@/models/User"; // Ensure User is loaded for populate
-import * as jose from "jose";
+import { verifyRoleAccess } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
-
-async function authenticate(request: Request) {
-  const token = request.headers.get("cookie")?.split("auth_token=")[1]?.split(";")[0];
-  if (!token) return null;
-  try {
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET || "default_secret");
-    const { payload } = await jose.jwtVerify(token, secret);
-    return payload;
-  } catch (err) {
-    return null;
-  }
-}
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
-    const user = await authenticate(request);
-    if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     const resolvedParams = await context.params;
     const workerId = resolvedParams.id;
@@ -95,8 +83,8 @@ export async function PUT(
   context: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
-    const user = await authenticate(request);
-    if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     const resolvedParams = await context.params;
     const workerId = resolvedParams.id;
@@ -142,25 +130,12 @@ export async function PUT(
 }
 
 export async function DELETE(
-  request: Request,
+  _request: Request,
   context: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
-    const user = await authenticate(request);
-    if (!user) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-
-    const role = (user.role as string) || "";
-    const isHRorAdmin =
-      role.toUpperCase().includes("HR") ||
-      role.toUpperCase().includes("SUPER") ||
-      role.toUpperCase().includes("ADMIN");
-
-    if (!isHRorAdmin) {
-      return NextResponse.json(
-        { message: "Forbidden: Only HR and Super Admin can delete daily wagers" },
-        { status: 403 }
-      );
-    }
+    const auth = await verifyRoleAccess(["Super", "Admin", "HR"]);
+    if (!auth.authorized) return auth.response;
 
     const resolvedParams = await context.params;
     const workerId = resolvedParams.id;

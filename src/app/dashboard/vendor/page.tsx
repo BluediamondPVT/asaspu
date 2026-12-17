@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Truck,
   Plus,
@@ -14,6 +15,7 @@ import {
   Receipt,
   Users,
   FileText,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import VendorModal, {
@@ -33,7 +35,8 @@ interface VendorSummary {
   totalPending: number;
 }
 
-export default function VendorEntryPage() {
+function VendorEntryContent() {
+  const searchParams = useSearchParams();
   const [vendors, setVendors] = useState<VendorItem[]>([]);
   const [summary, setSummary] = useState<VendorSummary>({
     totalVendors: 0,
@@ -50,6 +53,12 @@ export default function VendorEntryPage() {
   const [isSiteModalOpen, setIsSiteModalOpen] = useState(false);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
   const [billVendorId, setBillVendorId] = useState<string | undefined>(undefined);
+  const [prefillBill, setPrefillBill] = useState<{
+    vendorId?: string;
+    siteId?: string;
+    items?: { materialName: string; unit: string; qty: string; rate: string }[];
+  } | null>(null);
+  const [handledOrderQuery, setHandledOrderQuery] = useState(false);
   const [recentBills, setRecentBills] = useState<any[]>([]);
   const [paymentVendor, setPaymentVendor] = useState<VendorItem | null>(null);
   const [ledgerVendor, setLedgerVendor] = useState<VendorItem | null>(null);
@@ -97,6 +106,29 @@ export default function VendorEntryPage() {
     }, 250);
     return () => clearTimeout(timer);
   }, [fetchVendors]);
+
+  // Auto-open Add Material Bill when navigated from Low Stock "Order" shortcut
+  useEffect(() => {
+    if (handledOrderQuery || loading || vendors.length === 0) return;
+    const qSiteId = searchParams.get("siteId");
+    const qMaterial = searchParams.get("material");
+    const qUnit = searchParams.get("unit");
+    if (qSiteId && qMaterial) {
+      setHandledOrderQuery(true);
+      setPrefillBill({
+        siteId: qSiteId,
+        items: [
+          {
+            materialName: qMaterial,
+            unit: qUnit || "Bags",
+            qty: "",
+            rate: "",
+          },
+        ],
+      });
+      setIsBillModalOpen(true);
+    }
+  }, [handledOrderQuery, loading, vendors, searchParams]);
 
   const handleConfirmDeleteVendor = async () => {
     if (!deleteVendorTarget) return;
@@ -176,6 +208,7 @@ export default function VendorEntryPage() {
             type="button"
             onClick={() => {
               setBillVendorId(undefined);
+              setPrefillBill(null);
               setIsBillModalOpen(true);
             }}
             disabled={vendors.length === 0}
@@ -325,6 +358,7 @@ export default function VendorEntryPage() {
                           type="button"
                           onClick={() => {
                             setBillVendorId(v._id);
+                            setPrefillBill(null);
                             setIsBillModalOpen(true);
                           }}
                           title="Add Material Bill"
@@ -404,9 +438,32 @@ export default function VendorEntryPage() {
                       .join(", ")}
                   </p>
                 </div>
-                <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0">
-                  ₹{Math.round(bill.totalAmount || 0).toLocaleString("en-IN")}
-                </span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                    ₹{Math.round(bill.totalAmount || 0).toLocaleString("en-IN")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrefillBill({
+                        vendorId: bill.vendorId?._id || "",
+                        siteId: bill.siteId?._id || "",
+                        items: (bill.items || []).map((it: any) => ({
+                          materialName: it.materialName || "",
+                          unit: it.unit || "Bags",
+                          qty: String(it.qty ?? ""),
+                          rate: String(it.rate ?? ""),
+                        })),
+                      });
+                      setIsBillModalOpen(true);
+                    }}
+                    title="Repeat this bill"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Repeat
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -424,7 +481,11 @@ export default function VendorEntryPage() {
         isOpen={isBillModalOpen}
         vendors={vendors}
         preselectedVendorId={billVendorId}
-        onClose={() => setIsBillModalOpen(false)}
+        prefillBill={prefillBill}
+        onClose={() => {
+          setIsBillModalOpen(false);
+          setPrefillBill(null);
+        }}
         onSaved={fetchVendors}
       />
 
@@ -439,6 +500,7 @@ export default function VendorEntryPage() {
         isOpen={!!ledgerVendor}
         vendor={ledgerVendor}
         onClose={() => setLedgerVendor(null)}
+        onUpdated={fetchVendors}
       />
 
       <ConfirmDeleteModal
@@ -461,5 +523,19 @@ export default function VendorEntryPage() {
         onSitesChanged={() => {}}
       />
     </div>
+  );
+}
+
+export default function VendorEntryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-16 text-center text-sm font-medium text-slate-500">
+          Loading Vendor Entry...
+        </div>
+      }
+    >
+      <VendorEntryContent />
+    </Suspense>
   );
 }
