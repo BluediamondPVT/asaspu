@@ -87,6 +87,18 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next(); // Allow Super Admin to access /dashboard and all HR paths
     }
 
+    const isInventoryPath =
+      path === "/dashboard/inventory" || path.startsWith("/dashboard/inventory/");
+    if (isInventoryPath) {
+      return NextResponse.next(); // Super Admin, HR, and Employee can access Site Inventory
+    }
+
+    const isVendorPath =
+      path === "/dashboard/vendor" || path.startsWith("/dashboard/vendor/");
+    if (isVendorPath && !role.includes("HR")) {
+      return NextResponse.next(); // Super Admin and Employee can access Vendor Entry; HR is blocked
+    }
+
     // Enforce strict boundaries: redirect if path does not match their assigned folder prefix
     const isAllowed = path === authorizedPath || path.startsWith(authorizedPath + "/");
     if (!isAllowed) {

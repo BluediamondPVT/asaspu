@@ -10,6 +10,8 @@ import {
   ArrowRight,
   MapPin,
   Sparkles,
+  Truck,
+  Package,
 } from "lucide-react";
 import Link from "next/link";
 import { connectToDatabase } from "@/lib/mongodb";
@@ -20,6 +22,8 @@ import Leave from "@/models/Leave";
 import Worker from "@/models/Worker";
 import PayrollRecord from "@/models/PayrollRecord";
 import PublicHoliday from "@/models/PublicHoliday";
+import Vendor from "@/models/Vendor";
+import SiteInventory from "@/models/SiteInventory";
 import SuperAdminCharts, {
   DailyTrendItem,
   WorkforceBreakdown,
@@ -60,6 +64,8 @@ export default async function SuperAdminDashboard() {
     activeWorkers,
     monthPayrolls,
     upcomingHoliday,
+    activeVendors,
+    lowStockCount,
   ] = await Promise.all([
     User.countDocuments(staffFilter),
     Attendance.find({ date: todayIST })
@@ -78,7 +84,14 @@ export default async function SuperAdminDashboard() {
     PublicHoliday.findOne({ isActive: true, dateString: { $gte: todayIST } })
       .sort({ dateString: 1 })
       .lean(),
+    Vendor.find({ isActive: true }).select("pendingBalance").lean(),
+    SiteInventory.countDocuments({ $expr: { $lte: ["$currentQty", "$minThreshold"] } }),
   ]);
+
+  const totalVendorDues = activeVendors.reduce(
+    (acc: number, v: any) => acc + (v.pendingBalance || 0),
+    0
+  );
 
   // Payroll summary
   const totalPayrollEst = monthPayrolls.reduce(
@@ -320,6 +333,24 @@ export default async function SuperAdminDashboard() {
               >
                 <span className="flex items-center gap-2">
                   <CalendarDays className="h-4 w-4 text-teal-500" /> Manage Holidays
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/dashboard/vendor"
+                className="flex items-center justify-between p-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 font-semibold text-sm transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <Truck className="h-4 w-4 text-rose-500" /> Vendor Dues (₹{Math.round(totalVendorDues).toLocaleString("en-IN")})
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/dashboard/inventory"
+                className="flex items-center justify-between p-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200 font-semibold text-sm transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <Package className="h-4 w-4 text-amber-500" /> Site Inventory ({lowStockCount} low)
                 </span>
                 <ArrowRight className="h-4 w-4" />
               </Link>

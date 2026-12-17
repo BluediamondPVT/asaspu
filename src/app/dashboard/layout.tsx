@@ -5,7 +5,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard, Users, Settings, ShieldCheck,
-  PenTool, HardHat, FileClock, Wallet, ClipboardList, CalendarDays
+  PenTool, HardHat, FileClock, Wallet, ClipboardList, CalendarDays,
+  Truck, Package
 } from "lucide-react";
 
 import Sidebar from "@/components/dashboard/Sidebar";
@@ -68,6 +69,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       { name: "Daily Punch", href: "/dashboard/employee", icon: FileClock },
       { name: "Attendance Calendar", href: "/dashboard/employee/calendar", icon: CalendarDays },
       { name: "Request Leave", href: "/dashboard/employee/leaves", icon: ClipboardList },
+      { name: "Site & Stock", isSection: true },
+      { name: "Vendor Entry", href: "/dashboard/vendor", icon: Truck },
+      { name: "Site Inventory", href: "/dashboard/inventory", icon: Package },
     ];
 
     if (
@@ -85,11 +89,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         ...superAdminItems,
         { name: "HR Operations", isSection: true },
         ...hrItems.map((item, idx) => (idx === 0 ? { ...item, name: "HR Overview" } : item)),
+        { name: "Site & Stock", isSection: true },
+        { name: "Vendor Entry", href: "/dashboard/vendor", icon: Truck },
+        { name: "Site Inventory", href: "/dashboard/inventory", icon: Package },
         { name: "Preferences", isSection: true },
         { name: "Settings", href: "/dashboard/super-admin/settings", icon: Settings },
       ];
     } else if (currentUser.role.includes("HR")) {
-      navItems = hrItems;
+      navItems = [
+        { name: "HR Operations", isSection: true },
+        ...hrItems,
+        { name: "Site & Stock", isSection: true },
+        { name: "Site Inventory", href: "/dashboard/inventory", icon: Package },
+      ];
     } else {
       navItems = employeeItems;
     }

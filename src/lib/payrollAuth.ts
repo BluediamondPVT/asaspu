@@ -59,3 +59,17 @@ export async function verifyRoleAccess(
 export async function verifyPayrollAccess(): Promise<AuthResult> {
   return verifyRoleAccess(["Super", "Admin", "HR"]);
 }
+
+/**
+ * Verifies that the incoming request is from Super Admin or Employee (HR is strictly blocked).
+ */
+export async function verifyVendorAccess(): Promise<AuthResult> {
+  return verifyRoleAccess(["Super", "Admin", "Employee"]);
+}
+
+/**
+ * Verifies that the incoming request is from Super Admin, Employee, or HR.
+ */
+export async function verifyInventoryAccess(): Promise<AuthResult> {
+  return verifyRoleAccess(["Super", "Admin", "Employee", "HR"]);
+}
